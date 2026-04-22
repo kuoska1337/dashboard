@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Traffic Quality Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #f7f5f0;
+  --panel: #ffffff;
+  --ink: #1a1a1a;
+  --ink-soft: #5a5a5a;
+  --ink-faint: #9a9a9a;
+  --line: #e5e1d8;
+  --line-soft: #efece5;
+  --accent: #c8441f;
+  --accent-soft: #faeae4;
+  --ok: #2d6a4f;
+  --ok-soft: #e4f0ea;
+  --warn: #b8860b;
+  --warn-soft: #faf3dc;
+  --info: #1d3557;
+  --info-soft: #e6ebf1;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 32px 40px 80px;
+  min-height: 100vh;
+}
+
+/* Header */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 20px;
+  margin-bottom: 28px;
+}
+header h1 {
+  font-family: 'Georgia', serif;
+  font-weight: 400;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+}
+header h1 em { font-style: italic; color: var(--accent); }
+.meta { text-align: right; font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.08em; }
+.meta .date-range { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--ink); text-transform: none; letter-spacing: 0; margin-top: 4px; }
+.meta .header-actions { margin-top: 8px; }
+.meta .header-actions button {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  border-radius: 2px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-left: 4px;
+}
+.meta .header-actions button:hover { border-color: var(--ink); color: var(--ink); }
+
+.persistence-indicator {
+  margin-top: 8px;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ink-faint);
+  text-transform: none;
+  letter-spacing: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.persist-info { }
+.persist-clear {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-faint);
+  font-family: inherit;
+  font-size: 10px;
+  text-decoration: underline;
+  padding: 0;
+}
+.persist-clear:hover { color: var(--accent); }
+
+/* Upload */
+.upload-zone {
+  display: block;
+  border: 2px dashed var(--line);
+  border-radius: 4px;
+  padding: 36px 24px;
+  text-align: center;
+  background: var(--panel);
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 28px;
+}
+.upload-zone.compact {
+  padding: 16px 20px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.upload-zone.compact h2 { font-size: 14px; margin: 0; }
+.upload-zone.compact .upload-hint { display: none; }
+.upload-zone:hover { border-color: var(--accent); background: var(--accent-soft); }
+.upload-zone.dragover { border-color: var(--accent); background: var(--accent-soft); border-style: solid; }
+.upload-zone h2 { font-family: Georgia, serif; font-weight: 400; font-size: 20px; margin-bottom: 8px; }
+.upload-zone .upload-hint { color: var(--ink-faint); font-size: 12px; }
+.upload-zone input { display: none; }
+.upload-zone .file-name { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent); }
+.upload-zone.compact .file-name { margin: 0; }
+.upload-zone:not(.compact) .file-name { margin-top: 10px; }
+
+.error-msg {
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  padding: 12px 16px;
+  margin-bottom: 24px;
+  font-size: 12px;
+  color: var(--accent);
+  display: none;
+}
+
+/* Product tabs */
+.product-tabs {
+  display: none;
+  gap: 2px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+}
+.product-tabs.visible { display: flex; }
+.product-tab {
+  font-family: 'Georgia', serif;
+  font-size: 14px;
+  padding: 10px 20px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  transition: all 0.15s;
+  letter-spacing: 0.01em;
+}
+.product-tab:hover { color: var(--ink); }
+.product-tab.active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+  font-weight: 500;
+}
+.product-tab .count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--ink-faint);
+  margin-left: 6px;
+  letter-spacing: 0;
+}
+
+/* New platforms warning */
+.new-platforms-warn {
+  background: var(--info-soft);
+  border-left: 3px solid var(--info);
+  padding: 14px 18px;
+  margin-bottom: 24px;
+  font-size: 12px;
+  display: none;
+}
+.new-platforms-warn h3 {
+  font-family: Georgia, serif;
+  font-weight: 500;
+  font-size: 14px;
+  margin-bottom: 6px;
+  color: var(--info);
+}
+.new-platforms-warn ul { list-style: none; padding: 0; }
+.new-platforms-warn li {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+  padding: 2px 0;
+}
+.new-platforms-warn li .src {
+  display: inline-block;
+  font-size: 9px;
+  padding: 1px 5px;
+  background: var(--panel);
+  color: var(--info);
+  border-radius: 2px;
+  letter-spacing: 0.04em;
+  margin-right: 6px;
+  text-transform: uppercase;
+}
+
+/* Section headers */
+.section { margin-bottom: 48px; display: none; }
+.section.active { display: block; }
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.section-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--ink-faint);
+  letter-spacing: 0.1em;
+}
+.section h2 {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.section-desc { font-size: 12px; color: var(--ink-soft); margin-left: auto; max-width: 500px; text-align: right; }
+
+/* Summary cards */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--panel);
+  padding: 20px 22px;
+}
+.stat-card .label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+  margin-bottom: 8px;
+}
+.stat-card .value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.stat-card .sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-top: 4px;
+}
+
+/* Table */
+.table-wrap {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+thead th {
+  background: var(--bg);
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 500;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+thead th.num { text-align: right; }
+tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-family: 'JetBrains Mono', monospace;
+}
+tbody td.text { font-family: inherit; }
+tbody td.num { text-align: right; }
+tbody tr:hover { background: var(--bg); }
+tbody tr:last-child td { border-bottom: none; }
+
+.type-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 7px;
+  background: var(--line-soft);
+  color: var(--ink-soft);
+  border-radius: 2px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-family: inherit;
+}
+
+.cell-bad { color: var(--accent); font-weight: 500; }
+.cell-ok { color: var(--ink); }
+.cell-warn { color: var(--warn); font-weight: 500; }
+.cell-na { color: var(--ink-faint); }
+
+/* Charts */
+.chart-controls {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chart-controls .group-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+  margin-right: 4px;
+}
+.pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 5px 11px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  border-radius: 999px;
+  transition: all 0.15s;
+  color: var(--ink-soft);
+}
+.pill:hover { border-color: var(--ink); color: var(--ink); }
+.pill.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chart-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 20px;
+  height: 420px;
+  position: relative;
+}
+
+/* Signals */
+.signals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.signal-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: center;
+}
+.signal-item:last-child { border-bottom: none; }
+.signal-item .badge {
+  width: 6px;
+  align-self: stretch;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.signal-item.warn .badge { background: var(--warn); }
+.signal-item .body .title {
+  font-weight: 500;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.signal-item .body .desc {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.signal-item .body .desc .mono-val {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ink);
+  font-weight: 500;
+}
+.signal-item .action button {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 7px 14px;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  cursor: pointer;
+  border-radius: 2px;
+  letter-spacing: 0.02em;
+  transition: opacity 0.15s;
+}
+.signal-item .action button:hover { opacity: 0.85; }
+.no-signals {
+  padding: 32px;
+  text-align: center;
+  color: var(--ok);
+  background: var(--ok-soft);
+  font-style: italic;
+  border: 1px solid var(--line);
+}
+
+.platform-group {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.platform-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.platform-group-head strong { font-family: Georgia, serif; font-weight: 500; font-size: 15px; }
+.platform-group-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); }
+.platform-group .signals-list { border: none; }
+
+/* Modal */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(26,26,26,0.55);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+.modal.active { display: flex; }
+.modal-box {
+  background: var(--panel);
+  max-width: 640px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 4px;
+  padding: 28px 32px;
+}
+.modal-box h3 { font-family: Georgia, serif; font-weight: 400; font-size: 22px; margin-bottom: 6px; }
+.modal-box .sub { color: var(--ink-soft); font-size: 12px; margin-bottom: 20px; }
+.modal-box label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-faint); margin-bottom: 6px; margin-top: 12px; }
+.modal-box label:first-of-type { margin-top: 0; }
+.modal-box input, .modal-box textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-family: inherit;
+  background: var(--bg);
+  margin-bottom: 4px;
+  border-radius: 2px;
+  resize: vertical;
+}
+.modal-box textarea { min-height: 180px; line-height: 1.5; }
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.btn {
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  border-radius: 2px;
+  letter-spacing: 0.02em;
+}
+.btn:hover { border-color: var(--ink); }
+.btn-primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn-primary:hover { opacity: 0.85; border-color: var(--ink); }
+
+/* Settings modal */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 16px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.settings-grid .hint { font-size: 11px; color: var(--ink-soft); grid-column: 1 / -1; margin-top: -2px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.settings-grid label { margin: 0 !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--ink) !important; font-size: 12px !important; }
+.settings-grid input[type=number] { width: 80px; margin: 0 !important; padding: 6px 8px !important; font-family: 'JetBrains Mono', monospace; text-align: right; }
+
+.legend-scale {
+  display: inline-flex;
+  gap: 14px;
+  font-size: 10px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 12px;
+}
+.legend-scale span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.legend-scale .ok::before { background: var(--ok); }
+.legend-scale .warn::before { background: var(--warn); }
+.legend-scale .bad::before { background: var(--accent); }
+
+.product-body { display: none; }
+.product-body.active { display: block; }
+
+@media (max-width: 800px) {
+  body { padding: 20px; }
+  header { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .meta { text-align: left; }
+  .signal-item { grid-template-columns: auto 1fr; }
+  .signal-item .action { grid-column: 2; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Traffic Quality <em>Dashboard</em></h1>
+    <div style="font-size:11px; color:var(--ink-soft); margin-top:4px;">Ежедневный мониторинг качества трафика · Яндекс Метрика × Адривер</div>
+  </div>
+  <div class="meta">
+    <div>Период данных</div>
+    <div class="date-range" id="dateRange">—</div>
+    <div class="header-actions">
+      <button onclick="openSettings()">⚙ Настройки сигналов</button>
+    </div>
+    <div id="persistenceIndicator" class="persistence-indicator"></div>
+  </div>
+</header>
+
+<div class="error-msg" id="errorMsg"></div>
+
+<label for="fileInput" class="upload-zone" id="uploadZone">
+  <div class="upload-main">
+    <h2>Загрузите выгрузку</h2>
+    <p class="upload-hint">Перетащите файл сюда или кликните для выбора</p>
+    <div class="file-name" id="fileName"></div>
+  </div>
+  <input type="file" id="fileInput" accept=".xlsx,.xls">
+</label>
+
+<!-- PRODUCT TABS -->
+<div class="product-tabs" id="productTabs"></div>
+
+<!-- NEW PLATFORMS WARNING -->
+<div class="new-platforms-warn" id="newPlatformsWarn"></div>
+
+<!-- PRODUCT BODIES -->
+<div id="productBodies"></div>
+
+<!-- MODAL: email -->
+<div class="modal" id="emailModal">
+  <div class="modal-box">
+    <h3>Запрос на площадку</h3>
+    <div class="sub" id="modalSub"></div>
+    <label>Тема письма</label>
+    <input type="text" id="emailSubject">
+    <label>Текст письма</label>
+    <textarea id="emailBody"></textarea>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('emailModal')">Закрыть</button>
+      <button class="btn" onclick="copyEmail()">Скопировать текст</button>
+      <button class="btn btn-primary" onclick="downloadPackage()">Скачать выгрузку + письмо</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: settings -->
+<div class="modal" id="settingsModal">
+  <div class="modal-box">
+    <h3>Настройки сигналов</h3>
+    <div class="sub">Пороги сохраняются локально в браузере и применяются при следующем анализе.</div>
+
+    <div class="settings-grid">
+      <div class="hint">Пороги срабатывания</div>
+
+      <label>Резкое изменение день-к-дню (% от среднего)</label>
+      <input type="number" id="cfgSpike" min="1" max="500" step="5">
+
+      <label>Отклонение средней за период от 2025 (%)</label>
+      <input type="number" id="cfgYearly" min="1" max="500" step="5">
+
+      <label>«Жёлтая зона» около бенчмарка (±%)</label>
+      <input type="number" id="cfgNearMiss" min="0" max="50" step="1">
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" onclick="resetSettings()">Сбросить по умолчанию</button>
+      <button class="btn" onclick="closeModal('settingsModal')">Отмена</button>
+      <button class="btn btn-primary" onclick="saveSettings()">Сохранить и пересчитать</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== CONFIG / SETTINGS ==========
+const DEFAULT_CFG = {
+  spikeThreshold: 50,    // %
+  yearlyThreshold: 30,   // %
+  nearMissMargin: 10     // %
+};
+function loadCfg() {
+  try {
+    const s = localStorage.getItem('tqd_cfg');
+    if (s) return { ...DEFAULT_CFG, ...JSON.parse(s) };
+  } catch (e) {}
+  return { ...DEFAULT_CFG };
+}
+function saveCfg(c) { localStorage.setItem('tqd_cfg', JSON.stringify(c)); }
+
+// ========== STATE ==========
+const state = {
+  cfg: loadCfg(),
+  dict: [],
+  benchmarks: {},
+  yearly: {},
+  adriver: [],
+  metricsUtm: [],
+  metricsDirect: [],
+  products: [],                 // [{name, platforms: [...]}]
+  productData: {},              // { productName: { aggregated, signals, dates } }
+  newPlatforms: [],
+  selectedProduct: null,
+  charts: {},                   // { productName: chartInstance }
+  chartState: {},               // { productName: {metric, platforms:Set} }
+  signalFilters: {},            // { productName: {reason, platform} }
+  currentSignal: null
+};
+
+const METRICS_DEF = {
+  'Роботность':   { bench: 'Роботность',   direction: 'less',    fmt: 'pct' },
+  'Bounce rate':  { bench: 'Bounce rate',  direction: 'less',    fmt: 'pct' },
+  'Average time': { bench: 'Average time', direction: 'greater', fmt: 'time' },
+  'Pages':        { bench: 'Pages',        direction: 'greater', fmt: 'num' },
+  'Fraud':        { bench: 'Fraud',        direction: 'less',    fmt: 'pct' },
+  'Visibility':   { bench: 'Visibility',   direction: 'greater', fmt: 'pct' },
+  'Brand Safety': { bench: 'Brand Safety', direction: 'greater', fmt: 'pct' }
+};
+const METRIC_KEYS = Object.keys(METRICS_DEF);
+
+// ========== FILE UPLOAD ==========
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function clearError() { document.getElementById('errorMsg').style.display = 'none'; }
+
+// ========== PERSISTENCE: сохранение последней выгрузки ==========
+const STORAGE_KEY = 'tqd_last_upload';
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+function base64ToArrayBuffer(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function saveUploadToStorage(buf, fileName) {
+  try {
+    const payload = {
+      fileName,
+      savedAt: new Date().toISOString(),
+      data: arrayBufferToBase64(buf)
+    };
+    const str = JSON.stringify(payload);
+    localStorage.setItem(STORAGE_KEY, str);
+    updatePersistenceIndicator(fileName, payload.savedAt);
+  } catch (e) {
+    console.warn('Не удалось сохранить выгрузку в localStorage:', e);
+    // Файл слишком большой? Сообщим пользователю один раз.
+    const sizeMB = (buf.byteLength / 1024 / 1024).toFixed(1);
+    showError(`Файл слишком большой для автосохранения (${sizeMB} MB). Анализ работает, но при перезагрузке страницы придётся загрузить файл заново.`);
+  }
+}
+
+function loadUploadFromStorage() {
+  try {
+    const str = localStorage.getItem(STORAGE_KEY);
+    if (!str) return null;
+    const payload = JSON.parse(str);
+    return payload;
+  } catch (e) {
+    return null;
+  }
+}
+
+function clearStoredUpload() {
+  localStorage.removeItem(STORAGE_KEY);
+  const el = document.getElementById('persistenceIndicator');
+  if (el) el.innerHTML = '';
+}
+
+function updatePersistenceIndicator(fileName, savedAt) {
+  const el = document.getElementById('persistenceIndicator');
+  if (!el) return;
+  const d = new Date(savedAt);
+  const timeStr = `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  el.innerHTML = `<span class="persist-info">💾 Сохранено: ${fileName} · ${timeStr}</span> <button class="persist-clear" onclick="clearStoredUpload()">Очистить</button>`;
+}
+
+function handleFile(file) {
+  clearError();
+  document.getElementById('fileName').textContent = '→ ' + file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    processBuffer(e.target.result, file.name);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function processBuffer(buf, fileName) {
+  try {
+    const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+    state.rawWb = wb;
+    parseWorkbook(wb);
+    processData();
+    render();
+    saveUploadToStorage(buf, fileName);
+  } catch (err) {
+    console.error(err);
+    showError('Не удалось распарсить файл: ' + err.message);
+  }
+}
+
+// Автозагрузка при старте
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = loadUploadFromStorage();
+  if (saved && saved.data) {
+    try {
+      document.getElementById('fileName').textContent = '→ ' + saved.fileName + ' (восстановлено)';
+      const buf = base64ToArrayBuffer(saved.data);
+      const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+      state.rawWb = wb;
+      parseWorkbook(wb);
+      processData();
+      render();
+      updatePersistenceIndicator(saved.fileName, saved.savedAt);
+    } catch (e) {
+      console.warn('Не удалось восстановить сохранённую выгрузку:', e);
+      clearStoredUpload();
+    }
+  }
+});
+
+// ========== DATE HELPERS ==========
+// Ключевое правило: читаем xlsx с cellDates:false, чтобы даты приходили как serial numbers.
+// Parse_date_code возвращает компоненты y/m/d без таймзонного сдвига.
+// Для Date-объектов (fallback) используем LOCAL компоненты, так как cellDates:true
+// создаёт Date через локальный конструктор, и локальные компоненты отражают оригинальную дату.
+function dateToStr(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') {
+    const parsed = XLSX.SSF.parse_date_code(v);
+    if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`;
+    return null;
+  }
+  if (typeof v === 'string') {
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    const dm = v.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+    if (dm) return `${dm[3]}-${dm[2]}-${dm[1]}`;
+    const d = new Date(v);
+    if (!isNaN(d)) return dateObjToStr(d);
+    return null;
+  }
+  if (v instanceof Date) return dateObjToStr(v);
+  return null;
+}
+function dateObjToStr(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function formatDateRu(s) {
+  if (!s) return '—';
+  const [y, m, d] = s.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+// ========== VALUE HELPERS ==========
+function parseRu(s) {
+  if (s == null) return null;
+  let x = String(s).trim();
+  const hasPct = x.includes('%');
+  x = x.replace('%', '').replace(',', '.').trim();
+  const n = parseFloat(x);
+  if (isNaN(n)) return null;
+  return hasPct ? n / 100 : n;
+}
+function timeStringToSeconds(s) {
+  const p = s.split(':').map(Number);
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  if (p.length === 2) return p[0] * 60 + p[1];
+  return 0;
+}
+function num(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return v;
+  return parseRu(v);
+}
+function normalizeBounce(v) {
+  if (v == null) return null;
+  return v > 1 ? v / 100 : v;
+}
+function timeValueToSeconds(v) {
+  if (v == null) return null;
+  if (v instanceof Date) {
+    return v.getUTCHours() * 3600 + v.getUTCMinutes() * 60 + v.getUTCSeconds() + v.getUTCMilliseconds() / 1000;
+  }
+  if (typeof v === 'number') {
+    if (v > 0 && v < 1) return v * 86400;
+    return v;
+  }
+  if (typeof v === 'string') return timeStringToSeconds(v);
+  return null;
+}
+function secondsToTimeStr(s) {
+  if (s == null) return '';
+  s = Math.round(s);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+
+// ========== PARSING ==========
+function parseWorkbook(wb) {
+  const dictSheet = findSheet(wb, ['Словарь']);
+  if (!dictSheet) throw new Error('Не найден лист "Словарь"');
+  const dictRows = XLSX.utils.sheet_to_json(dictSheet, { header: 1, defval: null });
+
+  // Найдём индекс колонки "Продукт" в шапке
+  const header = (dictRows[0] || []).map(c => String(c || '').toLowerCase().trim());
+  const productColIdx = header.findIndex(h => h.includes('продукт'));
+
+  state.dict = [];
+  for (let i = 1; i < dictRows.length; i++) {
+    const r = dictRows[i];
+    if (!r[0]) continue;
+    const product = productColIdx >= 0 ? (r[productColIdx] || 'Без продукта') : 'Без продукта';
+    state.dict.push({
+      platform: r[0], type: r[1],
+      metricRule: parseRule(r[2]),
+      adriverRule: parseRule(r[3]),
+      product: String(product).trim()
+    });
+  }
+
+  const benchSheet = findSheet(wb, ['Бенчмарки']);
+  if (!benchSheet) throw new Error('Не найден лист "Бенчмарки"');
+  parseBenchmarks(XLSX.utils.sheet_to_json(benchSheet, { header: 1, defval: null }));
+
+  const adSheet = findSheet(wb, ['Адривер']);
+  if (!adSheet) throw new Error('Не найден лист "Адривер"');
+  state.adriver = XLSX.utils.sheet_to_json(adSheet, { raw: true }).map(r => ({
+    dateStr: dateToStr(r['Дата']),
+    counter: String(r['Счётчик'] || '').trim(),
+    Fraud: num(r['Fraud']),
+    Visibility: num(r['Visibility']),
+    'Brand Safety': num(r['Brand Safety'])
+  })).filter(r => r.dateStr && r.counter);
+
+  const ymSheet = findSheet(wb, ['Яндекс Метрика', 'Метрика']);
+  if (!ymSheet) throw new Error('Не найден лист "Яндекс Метрика"');
+  parseMetrics(ymSheet);
+}
+
+function findSheet(wb, names) {
+  for (const n of names) {
+    const f = wb.SheetNames.find(s => s.toLowerCase().trim() === n.toLowerCase().trim());
+    if (f) return wb.Sheets[f];
+  }
+  for (const n of names) {
+    const f = wb.SheetNames.find(s => s.toLowerCase().includes(n.toLowerCase()));
+    if (f) return wb.Sheets[f];
+  }
+  return null;
+}
+
+function parseRule(text) {
+  if (!text) return null;
+  const s = String(text);
+  const quoted = s.match(/["«]([^"»]+)["»]/);
+  if (quoted) return { type: 'contains', value: quoted[1].trim() };
+  const colon = s.match(/[:：]\s*(.+)$/);
+  if (colon) return { type: 'equals', value: colon[1].trim() };
+  return { type: 'contains', value: s.trim() };
+}
+
+function parseBenchmarks(rows) {
+  let mode = null;
+  let headers = null;
+  for (const row of rows) {
+    if (!row || row.every(c => c == null || c === '')) continue;
+    const first = String(row[0] || '').toLowerCase();
+    if (first.includes('бенчмарк')) { mode = 'bench'; headers = null; continue; }
+    if (first.includes('2025') || first.includes('обобщ')) { mode = 'yearly'; headers = null; continue; }
+    if (mode && !headers) {
+      if (first.includes('тип') || first.includes('площадка')) { headers = row; continue; }
+    }
+    if (mode === 'bench' && headers) {
+      const entry = {};
+      for (let i = 1; i < headers.length; i++) {
+        if (headers[i]) entry[headers[i]] = parseBenchValue(row[i]);
+      }
+      if (row[0]) state.benchmarks[row[0]] = entry;
+    } else if (mode === 'yearly' && headers) {
+      const entry = { type: row[1] };
+      for (let i = 2; i < headers.length; i++) {
+        if (headers[i]) entry[headers[i]] = toNumberOrTime(row[i]);
+      }
+      if (row[0]) state.yearly[row[0]] = entry;
+    }
+  }
+}
+
+function parseBenchValue(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return { op: null, value: v };
+  const s = String(v).trim();
+  const m = s.match(/^([<>≤≥])\s*(.+)$/);
+  if (!m) {
+    const n = parseRu(s);
+    return { op: null, value: n != null ? n : s };
+  }
+  const op = m[1];
+  const rest = m[2].trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(rest)) {
+    return { op, value: timeStringToSeconds(rest), isTime: true };
+  }
+  const n = parseRu(rest);
+  return { op, value: n != null ? n : rest };
+}
+
+function toNumberOrTime(v) {
+  if (v == null) return null;
+  if (v instanceof Date) return v.getUTCHours() * 3600 + v.getUTCMinutes() * 60 + v.getUTCSeconds();
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && /^\d{1,2}:\d{2}/.test(v)) return timeStringToSeconds(v);
+  return parseRu(v);
+}
+
+function parseMetrics(sheet) {
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, raw: true });
+  if (!rows.length) return;
+  let headerRowIdx = -1;
+  for (let i = 0; i < Math.min(rows.length, 5); i++) {
+    const r = rows[i].map(c => String(c || '').toLowerCase());
+    if (r.some(c => c.includes('дата визита')) && r.some(c => c.includes('utm') || c.includes('кампан'))) {
+      headerRowIdx = i; break;
+    }
+  }
+  if (headerRowIdx < 0) return;
+  const headers = rows[headerRowIdx].map(c => c ? String(c).trim() : '');
+  const emptyColIdx = headers.findIndex((h, idx) => idx > 0 && !h);
+  const leftHeaders = emptyColIdx > 0 ? headers.slice(0, emptyColIdx) : headers;
+  const rightHeaders = emptyColIdx > 0 ? headers.slice(emptyColIdx + 1) : [];
+  const rightOffset = emptyColIdx + 1;
+
+  const parseTable = (hdrs, offset) => {
+    const out = [];
+    const idx = {};
+    hdrs.forEach((h, i) => {
+      const hl = h.toLowerCase();
+      if (hl.includes('дата')) idx.date = i + offset;
+      else if (hl.includes('utm') || hl.includes('кампан')) idx.key = i + offset;
+      else if (hl.includes('роботн')) idx.robot = i + offset;
+      else if (hl.includes('bounce') || hl.includes('отказ')) idx.bounce = i + offset;
+      else if (hl.includes('time') || hl.includes('время')) idx.time = i + offset;
+      else if (hl.includes('pages') || hl.includes('глубина') || hl.includes('страниц')) idx.pages = i + offset;
+    });
+    for (let i = headerRowIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !r[idx.date] || !r[idx.key]) continue;
+      out.push({
+        dateStr: dateToStr(r[idx.date]),
+        key: String(r[idx.key]).trim(),
+        'Роботность': num(r[idx.robot]),
+        'Bounce rate': normalizeBounce(num(r[idx.bounce])),
+        'Average time': timeValueToSeconds(r[idx.time]),
+        'Pages': num(r[idx.pages])
+      });
+    }
+    return out;
+  };
+
+  state.metricsUtm = parseTable(leftHeaders, 0);
+  state.metricsDirect = rightHeaders.length ? parseTable(rightHeaders, rightOffset) : [];
+}
+
+// ========== MATCHING ==========
+function matchRule(value, rule) {
+  if (!rule || !value) return false;
+  const v = String(value).toLowerCase();
+  const r = rule.value.toLowerCase();
+  if (rule.type === 'equals') return v === r;
+  return v.includes(r);
+}
+
+function isYandexType(p) {
+  return p.metricRule && !p.metricRule.value.toLowerCase().startsWith('product');
+}
+
+// ========== PROCESSING ==========
+function processData() {
+  // 1) Группируем площадки по продукту
+  const byProduct = {};
+  for (const p of state.dict) {
+    if (!byProduct[p.product]) byProduct[p.product] = [];
+    byProduct[p.product].push(p);
+  }
+  state.products = Object.keys(byProduct).map(name => ({ name, platforms: byProduct[name] }));
+
+  // 2) Собираем все даты
+  const allDatesGlobal = new Set();
+  state.adriver.forEach(r => r.dateStr && allDatesGlobal.add(r.dateStr));
+  state.metricsUtm.forEach(r => r.dateStr && allDatesGlobal.add(r.dateStr));
+  state.metricsDirect.forEach(r => r.dateStr && allDatesGlobal.add(r.dateStr));
+  state.allDates = [...allDatesGlobal].sort();
+
+  // 3) Для каждого продукта — свои площадки, свои строки
+  state.productData = {};
+  const matchedMetricKeys = new Set();
+  const matchedAdriverKeys = new Set();
+
+  for (const prod of state.products) {
+    const aggregated = {};
+    const dates = new Set();
+
+    for (const p of prod.platforms) {
+      const useDirect = isYandexType(p);
+      const metricRows = useDirect ? state.metricsDirect : state.metricsUtm;
+      const mRows = metricRows.filter(r => matchRule(r.key, p.metricRule));
+      const aRows = state.adriver.filter(r => matchRule(r.counter, p.adriverRule));
+
+      mRows.forEach(r => { matchedMetricKeys.add((useDirect ? 'D|' : 'U|') + r.key); dates.add(r.dateStr); });
+      aRows.forEach(r => { matchedAdriverKeys.add(r.counter); dates.add(r.dateStr); });
+
+      const perDay = {};
+      for (const r of mRows) {
+        if (!perDay[r.dateStr]) perDay[r.dateStr] = initBucket();
+        ['Роботность','Bounce rate','Average time','Pages'].forEach(k => {
+          if (r[k] != null) perDay[r.dateStr][k].push(r[k]);
+        });
+      }
+      for (const r of aRows) {
+        if (!perDay[r.dateStr]) perDay[r.dateStr] = initBucket();
+        ['Fraud','Visibility','Brand Safety'].forEach(k => {
+          if (r[k] != null) perDay[r.dateStr][k].push(r[k]);
+        });
+      }
+
+      const daily = {};
+      Object.keys(perDay).forEach(d => {
+        daily[d] = {};
+        METRIC_KEYS.forEach(k => {
+          const arr = perDay[d][k];
+          daily[d][k] = arr.length ? arr.reduce((a,b)=>a+b,0) / arr.length : null;
+        });
+      });
+
+      const overall = {};
+      METRIC_KEYS.forEach(k => {
+        const vals = Object.values(daily).map(d => d[k]).filter(v => v != null);
+        overall[k] = vals.length ? vals.reduce((a,b)=>a+b,0) / vals.length : null;
+      });
+
+      const rawRows = [];
+      for (const r of mRows) rawRows.push({
+        dateStr: r.dateStr, source: useDirect ? 'Директ' : 'UTM', key: r.key,
+        'Роботность': r['Роботность'], 'Bounce rate': r['Bounce rate'],
+        'Average time': r['Average time'], 'Pages': r['Pages']
+      });
+      for (const r of aRows) rawRows.push({
+        dateStr: r.dateStr, source: 'Адривер', key: r.counter,
+        Fraud: r.Fraud, Visibility: r.Visibility, 'Brand Safety': r['Brand Safety']
+      });
+
+      aggregated[p.platform] = { ...p, daily, overall, rawRows };
+    }
+
+    const productDates = [...dates].sort();
+    const signals = buildSignals(aggregated, productDates);
+    state.productData[prod.name] = { aggregated, dates: productDates, signals };
+
+    if (!state.chartState[prod.name]) {
+      state.chartState[prod.name] = { metric: 'Fraud', platforms: new Set(Object.keys(aggregated)) };
+    }
+    if (!state.signalFilters[prod.name]) {
+      state.signalFilters[prod.name] = { reason: 'all', platform: 'all' };
+    }
+  }
+
+  // 4) Собираем новые/несопоставленные площадки
+  state.newPlatforms = [];
+  const seenUnmatched = new Set();
+  state.adriver.forEach(r => {
+    const k = 'adriver|' + r.counter;
+    if (!matchedAdriverKeys.has(r.counter) && !seenUnmatched.has(k)) {
+      seenUnmatched.add(k);
+      state.newPlatforms.push({ source: 'Адривер', key: r.counter });
+    }
+  });
+  state.metricsUtm.forEach(r => {
+    const k = 'U|' + r.key;
+    if (!matchedMetricKeys.has(k) && !seenUnmatched.has(k)) {
+      seenUnmatched.add(k);
+      state.newPlatforms.push({ source: 'Метрика (UTM)', key: r.key });
+    }
+  });
+  state.metricsDirect.forEach(r => {
+    const k = 'D|' + r.key;
+    if (!matchedMetricKeys.has(k) && !seenUnmatched.has(k)) {
+      seenUnmatched.add(k);
+      state.newPlatforms.push({ source: 'Метрика (Директ)', key: r.key });
+    }
+  });
+
+  if (!state.selectedProduct && state.products.length) {
+    state.selectedProduct = state.products[0].name;
+  }
+}
+
+function initBucket() {
+  const b = {};
+  METRIC_KEYS.forEach(k => b[k] = []);
+  return b;
+}
+
+// ========== BENCHMARKS & SIGNALS ==========
+function checkBench(metric, value, type) {
+  if (value == null) return { status: 'na' };
+  const bench = state.benchmarks[type];
+  if (!bench) return { status: 'na' };
+  const rule = bench[metric];
+  if (!rule || rule.value == null) return { status: 'na' };
+  const v = value;
+  const target = rule.value;
+  const def = METRICS_DEF[metric];
+  const dir = def?.direction;
+  let ok = true;
+  if (rule.op === '<' || rule.op === '≤') ok = v < target;
+  else if (rule.op === '>' || rule.op === '≥') ok = v > target;
+  else if (dir === 'less') ok = v < target;
+  else if (dir === 'greater') ok = v > target;
+  const margin = state.cfg.nearMissMargin / 100;
+  const nearMiss = Math.abs(v - target) / (target || 1) < margin;
+  return { status: ok ? 'ok' : (nearMiss ? 'warn' : 'bad'), rule };
+}
+
+function buildSignals(aggregated, dates) {
+  const signals = [];
+  if (!dates.length) return signals;
+  const lastDay = dates[dates.length - 1];
+  const baseDays = dates.slice(0, -1);
+  const spikeThresh = state.cfg.spikeThreshold / 100;
+  const yearlyThresh = state.cfg.yearlyThreshold / 100;
+
+  for (const platform in aggregated) {
+    const agg = aggregated[platform];
+    const type = agg.type;
+
+    const row = agg.daily[lastDay];
+    if (row) {
+      for (const metric of METRIC_KEYS) {
+        const v = row[metric];
+        if (v == null) continue;
+        const check = checkBench(metric, v, type);
+        if (check.status === 'bad') {
+          const benchStr = formatBench(check.rule, metric);
+          signals.push({
+            platform, type, metric, date: lastDay,
+            value: v, severity: 'bad',
+            title: `${platform} — ${metric} нарушает бенчмарк`,
+            desc: `${formatDateRu(lastDay)}: <span class="mono-val">${fmt(v, metric)}</span> при бенчмарке ${benchStr}`,
+            reason: 'bench'
+          });
+        }
+
+        const baseVals = baseDays.map(d => agg.daily[d]?.[metric]).filter(x => x != null);
+        if (baseVals.length >= 1) {
+          const baseMean = baseVals.reduce((a,b)=>a+b,0) / baseVals.length;
+          if (baseMean > 0) {
+            const ratio = Math.abs(v - baseMean) / Math.abs(baseMean);
+            if (ratio >= spikeThresh) {
+              signals.push({
+                platform, type, metric, date: lastDay,
+                value: v, baseline: baseMean, severity: 'warn',
+                title: `${platform} — резкое изменение ${metric}`,
+                desc: `${formatDateRu(lastDay)}: <span class="mono-val">${fmt(v, metric)}</span> vs среднее ранее <span class="mono-val">${fmt(baseMean, metric)}</span> (изменение ${fmtSigned(ratio * 100)}%)`,
+                reason: 'spike'
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for (const metric of METRIC_KEYS) {
+      const v = agg.overall[metric];
+      const y = state.yearly[platform];
+      if (!y || y[metric] == null || v == null) continue;
+      const ref = y[metric];
+      if (!ref) continue;
+      const delta = (v - ref) / ref;
+      if (Math.abs(delta) >= yearlyThresh) {
+        signals.push({
+          platform, type, metric, date: null,
+          value: v, severity: 'warn',
+          title: `${platform} — ${metric} отклонение от 2025`,
+          desc: `Средняя за период <span class="mono-val">${fmt(v, metric)}</span> vs 2025 <span class="mono-val">${fmt(ref, metric)}</span> (${fmtSigned(delta * 100)}%)`,
+          reason: 'yearly'
+        });
+      }
+    }
+  }
+
+  const seen = new Set();
+  const dedup = signals.filter(s => {
+    const k = `${s.platform}|${s.metric}|${s.date}|${s.reason}`;
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  });
+  dedup.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'bad' ? -1 : 1;
+    return 0;
+  });
+  return dedup;
+}
+
+// ========== FORMATTERS ==========
+function fmt(v, metric) {
+  if (v == null) return '—';
+  const def = METRICS_DEF[metric];
+  if (!def) return String(v);
+  if (def.fmt === 'pct') return (v * 100).toFixed(2) + '%';
+  if (def.fmt === 'time') {
+    const s = Math.round(v);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+    return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  }
+  if (def.fmt === 'num') return v.toFixed(2);
+  return String(v);
+}
+
+function fmtSigned(v) {
+  const s = v.toFixed(1);
+  return (v > 0 ? '+' : '') + s;
+}
+
+function formatBench(rule, metric) {
+  if (!rule) return '—';
+  const def = METRICS_DEF[metric];
+  const op = rule.op || (def?.direction === 'less' ? '<' : '>');
+  return `${op}${fmt(rule.value, metric)}`;
+}
+
+// ========== RENDER ==========
+function render() {
+  renderProductTabs();
+  renderNewPlatformsWarning();
+  renderProductBodies();
+  renderDateRange();
+}
+
+function renderDateRange() {
+  if (state.allDates.length) {
+    document.getElementById('dateRange').textContent =
+      formatDateRu(state.allDates[0]) + '  →  ' + formatDateRu(state.allDates[state.allDates.length - 1]);
+  }
+}
+
+function renderProductTabs() {
+  const el = document.getElementById('productTabs');
+  if (state.products.length === 0) { el.classList.remove('visible'); return; }
+  el.classList.add('visible');
+  // Сжать upload-зону в компактный режим после загрузки
+  document.getElementById('uploadZone').classList.add('compact');
+  el.innerHTML = state.products.map(p => {
+    const d = state.productData[p.name];
+    const sigCount = d ? d.signals.length : 0;
+    return `<button class="product-tab ${state.selectedProduct === p.name ? 'active' : ''}" data-product="${p.name}">
+      ${p.name}<span class="count">${p.platforms.length} площ.${sigCount ? ` · ${sigCount} сигн.` : ''}</span>
+    </button>`;
+  }).join('');
+  el.querySelectorAll('.product-tab').forEach(b => b.onclick = () => {
+    state.selectedProduct = b.dataset.product;
+    renderProductTabs();
+    renderProductBodies();
+  });
+}
+
+function renderNewPlatformsWarning() {
+  const el = document.getElementById('newPlatformsWarn');
+  if (!state.newPlatforms.length) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  const shown = state.newPlatforms.slice(0, 20);
+  const more = state.newPlatforms.length - shown.length;
+  el.innerHTML = `
+    <h3>⚠ Обнаружены площадки, которых нет в словаре (${state.newPlatforms.length})</h3>
+    <p style="font-size:11px; color:var(--ink-soft); margin-bottom:8px;">Их данные не попадут в отчёты по продуктам. Добавьте соответствующие строки в лист «Словарь».</p>
+    <ul>
+      ${shown.map(p => `<li><span class="src">${p.source}</span>${p.key}</li>`).join('')}
+      ${more > 0 ? `<li style="margin-top:4px; font-style:italic;">…и ещё ${more}</li>` : ''}
+    </ul>
+  `;
+}
+
+function renderProductBodies() {
+  const container = document.getElementById('productBodies');
+  if (!state.products.length) { container.innerHTML = ''; return; }
+
+  container.innerHTML = state.products.map(prod => `
+    <div class="product-body ${prod.name === state.selectedProduct ? 'active' : ''}" id="product-${slug(prod.name)}">
+      <section class="section active">
+        <div class="section-head">
+          <span class="section-num">01 / SUMMARY</span>
+          <h2>Сводка по площадкам</h2>
+          <span class="section-desc">Агрегированные метрики за весь период. Цвет показывает соответствие бенчмарку по типу площадки.</span>
+        </div>
+        <div class="legend-scale">
+          <span class="ok">В норме</span>
+          <span class="warn">На границе (±${state.cfg.nearMissMargin}%)</span>
+          <span class="bad">Нарушение бенчмарка</span>
+        </div>
+        <div class="summary-grid" id="summaryCards-${slug(prod.name)}"></div>
+        <div class="table-wrap">
+          <table id="summaryTable-${slug(prod.name)}">
+            <thead>
+              <tr>
+                <th>Площадка</th><th>Тип</th>
+                <th class="num">Роботность</th><th class="num">Bounce rate</th>
+                <th class="num">Avg time</th><th class="num">Pages</th>
+                <th class="num">Fraud</th><th class="num">Visibility</th><th class="num">Brand Safety</th>
+                <th class="num">Дней</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section active">
+        <div class="section-head">
+          <span class="section-num">02 / TRENDS</span>
+          <h2>Динамика по дням</h2>
+          <span class="section-desc">Выберите метрику и площадки для сравнения. Пунктирная линия — бенчмарк для выбранных типов.</span>
+        </div>
+        <div class="chart-controls">
+          <span class="group-label">Метрика:</span>
+          <div id="metricPills-${slug(prod.name)}"></div>
+        </div>
+        <div class="chart-controls">
+          <span class="group-label">Площадки:</span>
+          <div id="platformPills-${slug(prod.name)}"></div>
+        </div>
+        <div class="chart-card"><canvas id="trendChart-${slug(prod.name)}"></canvas></div>
+      </section>
+
+      <section class="section active">
+        <div class="section-head">
+          <span class="section-num">03 / SIGNALS</span>
+          <h2>Сигналы за последний день</h2>
+          <span class="section-desc">Нарушения бенчмарков и резкие изменения за последний день выгрузки + отклонения средней за период от 2025.</span>
+        </div>
+        <div class="chart-controls">
+          <span class="group-label">Тип сигнала:</span>
+          <div id="signalTypePills-${slug(prod.name)}"></div>
+        </div>
+        <div class="chart-controls">
+          <span class="group-label">Площадка:</span>
+          <div id="signalPlatformPills-${slug(prod.name)}"></div>
+        </div>
+        <div id="signalsList-${slug(prod.name)}"></div>
+      </section>
+    </div>
+  `).join('');
+
+  // Render body content for each product
+  for (const prod of state.products) {
+    renderSummaryCards(prod.name);
+    renderSummaryTable(prod.name);
+    renderChartControls(prod.name);
+    renderChart(prod.name);
+    renderSignals(prod.name);
+  }
+}
+
+function slug(s) {
+  return s.replace(/[^a-zа-я0-9]/gi, '_');
+}
+
+function renderSummaryCards(product) {
+  const el = document.getElementById(`summaryCards-${slug(product)}`);
+  const d = state.productData[product];
+  const platforms = Object.keys(d.aggregated);
+  const totalSignals = d.signals.length;
+  const badSignals = d.signals.filter(s => s.severity === 'bad').length;
+  const platformsWithIssues = new Set(d.signals.map(s => s.platform)).size;
+
+  const robVals = platforms.map(p => d.aggregated[p].overall['Роботность']).filter(v => v != null);
+  const avgRobot = robVals.length ? robVals.reduce((a,b)=>a+b,0) / robVals.length : null;
+
+  const startD = d.dates[0] || '—';
+  const endD = d.dates[d.dates.length - 1] || '—';
+
+  el.innerHTML = `
+    <div class="stat-card"><div class="label">Площадок</div><div class="value">${platforms.length}</div><div class="sub">в продукте</div></div>
+    <div class="stat-card"><div class="label">Дней данных</div><div class="value">${d.dates.length}</div><div class="sub">${formatDateRu(startD)} – ${formatDateRu(endD)}</div></div>
+    <div class="stat-card"><div class="label">Сигналов</div><div class="value" style="color:${totalSignals ? 'var(--accent)' : 'var(--ok)'}">${totalSignals}</div><div class="sub">${badSignals} критичных · ${platformsWithIssues} площадок</div></div>
+    <div class="stat-card"><div class="label">Средняя роботность</div><div class="value">${avgRobot == null ? '—' : (avgRobot * 100).toFixed(2) + '%'}</div><div class="sub">среднее по всем площадкам продукта</div></div>
+  `;
+}
+
+function renderSummaryTable(product) {
+  const d = state.productData[product];
+  const tbody = document.querySelector(`#summaryTable-${slug(product)} tbody`);
+  const platforms = Object.keys(d.aggregated);
+  tbody.innerHTML = platforms.map(p => {
+    const a = d.aggregated[p];
+    const daysCount = Object.values(a.daily).filter(row => Object.values(row).some(v => v != null)).length;
+    const cell = (metric) => {
+      const v = a.overall[metric];
+      const check = checkBench(metric, v, a.type);
+      const cls = v == null ? 'cell-na' : (check.status === 'bad' ? 'cell-bad' : (check.status === 'warn' ? 'cell-warn' : 'cell-ok'));
+      return `<td class="num ${cls}">${fmt(v, metric)}</td>`;
+    };
+    return `<tr>
+      <td class="text"><strong>${p}</strong></td>
+      <td class="text"><span class="type-tag">${a.type}</span></td>
+      ${cell('Роботность')}${cell('Bounce rate')}${cell('Average time')}${cell('Pages')}
+      ${cell('Fraud')}${cell('Visibility')}${cell('Brand Safety')}
+      <td class="num">${daysCount}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderChartControls(product) {
+  const d = state.productData[product];
+  const cs = state.chartState[product];
+  const platforms = Object.keys(d.aggregated);
+
+  const mEl = document.getElementById(`metricPills-${slug(product)}`);
+  mEl.innerHTML = METRIC_KEYS.map(m =>
+    `<button class="pill ${m === cs.metric ? 'active' : ''}" data-metric="${m}">${m}</button>`
+  ).join('');
+  mEl.querySelectorAll('.pill').forEach(b => b.onclick = () => {
+    cs.metric = b.dataset.metric;
+    renderChartControls(product); renderChart(product);
+  });
+
+  const pEl = document.getElementById(`platformPills-${slug(product)}`);
+  pEl.innerHTML = platforms.map(p =>
+    `<button class="pill ${cs.platforms.has(p) ? 'active' : ''}" data-platform="${p}">${p}</button>`
+  ).join('');
+  pEl.querySelectorAll('.pill').forEach(b => b.onclick = () => {
+    const p = b.dataset.platform;
+    if (cs.platforms.has(p)) cs.platforms.delete(p); else cs.platforms.add(p);
+    renderChartControls(product); renderChart(product);
+  });
+}
+
+function renderChart(product) {
+  const d = state.productData[product];
+  const cs = state.chartState[product];
+  const ctx = document.getElementById(`trendChart-${slug(product)}`);
+  if (!ctx) return;
+  if (state.charts[product]) state.charts[product].destroy();
+
+  const metric = cs.metric;
+  const platforms = [...cs.platforms];
+  const palette = ['#c8441f', '#2d6a4f', '#1d3557', '#b8860b', '#6a4c93', '#e07a5f', '#3d5a80', '#81b29a'];
+
+  const datasets = platforms.map((p, i) => ({
+    label: p,
+    data: d.dates.map(dt => d.aggregated[p].daily[dt]?.[metric] ?? null),
+    borderColor: palette[i % palette.length],
+    backgroundColor: palette[i % palette.length] + '20',
+    tension: 0.25,
+    borderWidth: 2,
+    pointRadius: 3,
+    pointHoverRadius: 6,
+    spanGaps: true
+  }));
+
+  const types = new Set(platforms.map(p => d.aggregated[p].type));
+  types.forEach(t => {
+    const bench = state.benchmarks[t];
+    if (!bench || !bench[metric] || bench[metric].value == null) return;
+    datasets.push({
+      label: `Бенчмарк ${t}`,
+      data: d.dates.map(() => bench[metric].value),
+      borderColor: '#9a9a9a',
+      borderDash: [5, 4],
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: false,
+      tension: 0
+    });
+  });
+
+  state.charts[product] = new Chart(ctx, {
+    type: 'line',
+    data: { labels: d.dates.map(formatDateRu), datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { family: 'JetBrains Mono, monospace', size: 11 }, padding: 14, boxWidth: 12, usePointStyle: true } },
+        tooltip: {
+          backgroundColor: '#1a1a1a',
+          titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          bodyFont: { family: 'JetBrains Mono, monospace', size: 11 },
+          padding: 10,
+          callbacks: { label: (c) => `${c.dataset.label}: ${fmt(c.parsed.y, metric)}` }
+        }
+      },
+      scales: {
+        x: { grid: { color: '#efece5' }, ticks: { font: { family: 'JetBrains Mono, monospace', size: 10 } } },
+        y: {
+          grid: { color: '#efece5' },
+          ticks: { font: { family: 'JetBrains Mono, monospace', size: 10 }, callback: (v) => fmt(v, metric) }
+        }
+      }
+    }
+  });
+}
+
+function renderSignals(product) {
+  const d = state.productData[product];
+  const filters = state.signalFilters[product];
+  const el = document.getElementById(`signalsList-${slug(product)}`);
+
+  const reasonLabels = { all: 'Все', bench: 'Нарушение бенчмарка', spike: 'Резкое изменение', yearly: 'Отклонение от 2025' };
+  const reasonEl = document.getElementById(`signalTypePills-${slug(product)}`);
+  reasonEl.innerHTML = Object.keys(reasonLabels).map(r => {
+    const count = r === 'all' ? d.signals.length : d.signals.filter(s => s.reason === r).length;
+    return `<button class="pill ${filters.reason === r ? 'active' : ''}" data-r="${r}">${reasonLabels[r]} · ${count}</button>`;
+  }).join('');
+  reasonEl.querySelectorAll('.pill').forEach(b => b.onclick = () => {
+    filters.reason = b.dataset.r; renderSignals(product);
+  });
+
+  const platEl = document.getElementById(`signalPlatformPills-${slug(product)}`);
+  const allPlatforms = [...new Set(d.signals.map(s => s.platform))];
+  platEl.innerHTML = ['all', ...allPlatforms].map(p => {
+    const count = p === 'all' ? d.signals.length : d.signals.filter(s => s.platform === p).length;
+    const label = p === 'all' ? 'Все' : p;
+    return `<button class="pill ${filters.platform === p ? 'active' : ''}" data-p="${p}">${label} · ${count}</button>`;
+  }).join('');
+  platEl.querySelectorAll('.pill').forEach(b => b.onclick = () => {
+    filters.platform = b.dataset.p; renderSignals(product);
+  });
+
+  const filtered = d.signals.filter(s =>
+    (filters.reason === 'all' || s.reason === filters.reason) &&
+    (filters.platform === 'all' || s.platform === filters.platform)
+  );
+
+  if (!d.signals.length) {
+    el.innerHTML = '<div class="no-signals">Сигналов нет — все метрики за последний день в пределах нормы.</div>';
+    return;
+  }
+  if (!filtered.length) {
+    el.innerHTML = '<div class="no-signals" style="color:var(--ink-soft); background:var(--panel); font-style:normal;">Под выбранные фильтры ничего не попало.</div>';
+    return;
+  }
+
+  const byPlatform = {};
+  filtered.forEach(s => {
+    if (!byPlatform[s.platform]) byPlatform[s.platform] = [];
+    byPlatform[s.platform].push(s);
+  });
+
+  el.innerHTML = Object.keys(byPlatform).map(platform => {
+    const arr = byPlatform[platform];
+    const origIdxMap = arr.map(s => d.signals.indexOf(s));
+    const typeTag = arr[0].type;
+    const badCount = arr.filter(s => s.severity === 'bad').length;
+    return `
+      <div class="platform-group">
+        <div class="platform-group-head">
+          <div><strong>${platform}</strong><span class="type-tag" style="margin-left:8px;">${typeTag}</span></div>
+          <div class="platform-group-count">${arr.length} сигнал(ов)${badCount ? ` · ${badCount} критичн.` : ''}</div>
+        </div>
+        <div class="signals-list">
+          ${arr.map((s, i) => `
+            <div class="signal-item ${s.severity}">
+              <div class="badge"></div>
+              <div class="body">
+                <div class="title">${s.title}</div>
+                <div class="desc">${s.desc}</div>
+              </div>
+              <div class="action"><button onclick="openSignalModal('${product}', ${origIdxMap[i]})">Запрос →</button></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ========== MODAL / EMAIL ==========
+function openSignalModal(product, idx) {
+  const d = state.productData[product];
+  const s = d.signals[idx];
+  state.currentSignal = { ...s, product };
+  document.getElementById('modalSub').textContent = `${product} · ${s.platform} · ${s.metric} · ${s.date ? formatDateRu(s.date) : 'период целиком'}`;
+  document.getElementById('emailSubject').value = `Качество трафика: ${s.platform} — ${s.metric}`;
+  document.getElementById('emailBody').value = buildEmail(s);
+  document.getElementById('emailModal').classList.add('active');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function buildEmail(s) {
+  const dateLabel = s.date ? formatDateRu(s.date) : 'за рассматриваемый период';
+  const val = fmt(s.value, s.metric);
+  let lead;
+  if (s.reason === 'bench') {
+    lead = `Показатель «${s.metric}» ${dateLabel} составил ${val}, что выходит за рамки нормы. Пожалуйста, обратите внимание на данный параметр и дайте комментарии относительно причин такой динамики.`;
+  } else if (s.reason === 'spike') {
+    const base = fmt(s.baseline, s.metric);
+    lead = `Показатель «${s.metric}» ${dateLabel} составил ${val}, что резко отличается от среднего уровня ${base} за предыдущие дни периода. Пожалуйста, обратите внимание на данный параметр и дайте комментарии относительно причин такой динамики.`;
+  } else {
+    lead = `Показатель «${s.metric}» в среднем за рассматриваемый период составил ${val}, что значительно отклоняется от среднегодового уровня 2025 года. Пожалуйста, обратите внимание на данный параметр и дайте комментарии относительно причин такой динамики.`;
+  }
+  return `${lead}\nНаправляю детальную выгрузку данных по площадке во вложении.`;
+}
+
+function copyEmail() {
+  const subject = document.getElementById('emailSubject').value;
+  const body = document.getElementById('emailBody').value;
+  navigator.clipboard.writeText(`Тема: ${subject}\n\n${body}`).then(() => {
+    const btns = document.querySelectorAll('#emailModal .modal-actions .btn');
+    const b = btns[btns.length - 2];
+    const orig = b.textContent;
+    b.textContent = '✓ Скопировано';
+    setTimeout(() => b.textContent = orig, 1500);
+  });
+}
+
+// ========== EXPORT: выгрузка + письмо в исходных форматах ==========
+function formatExport(metric, value) {
+  if (value == null) return null;
+  const def = METRICS_DEF[metric];
+  // По требованию:
+  // Роботность: % (0.25%)  -- число-доля + формат ячейки %
+  // Bounce rate: % (62.67%) -- число-доля + формат ячейки %
+  // Average time: HH:MM:SS (0-2 минуты) -- fraction of day + формат [h]:mm:ss
+  // Fraud/Visibility/Brand Safety: %
+  // Pages: число
+  if (metric === 'Average time') {
+    // value в секундах, Excel хранит время как долю дня (fraction of 24h)
+    const fraction = value / 86400;
+    return { v: fraction, z: '[h]:mm:ss', t: 'n' };
+  }
+  if (def.fmt === 'pct') return { v: value, z: '0.00%', t: 'n' };
+  if (def.fmt === 'num') return { v: +value.toFixed(4), z: '0.00', t: 'n' };
+  return { v: value, z: null, t: 'n' };
+}
+
+function aoaWithFormats(aoa, colTypes) {
+  // aoa — массив массивов; colTypes — массив метрик (или null) для каждой колонки
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let R = 1; R <= range.e.r; ++R) {
+    for (let C = 0; C <= range.e.c; ++C) {
+      const metric = colTypes[C];
+      if (!metric) continue;
+      const addr = XLSX.utils.encode_cell({ r: R, c: C });
+      const cell = ws[addr];
+      if (!cell || cell.v == null || cell.v === '') continue;
+      const f = formatExport(metric, cell.v);
+      if (f) {
+        cell.v = f.v;
+        if (f.z) cell.z = f.z;
+        if (f.t) cell.t = f.t;
+      }
+    }
+  }
+  return ws;
+}
+
+function downloadPackage() {
+  const sig = state.currentSignal;
+  if (!sig) return;
+  const d = state.productData[sig.product];
+  const agg = d.aggregated[sig.platform];
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 1: Динамика по дням
+  const dailyHeader = ['Дата', 'Роботность', 'Bounce rate', 'Average time', 'Pages', 'Fraud', 'Visibility', 'Brand Safety'];
+  const dailyColTypes = [null, 'Роботность', 'Bounce rate', 'Average time', 'Pages', 'Fraud', 'Visibility', 'Brand Safety'];
+  const dailyAoa = [dailyHeader];
+  for (const dt of d.dates) {
+    const r = agg.daily[dt] || {};
+    dailyAoa.push([formatDateRu(dt), r['Роботность'], r['Bounce rate'], r['Average time'], r['Pages'], r['Fraud'], r['Visibility'], r['Brand Safety']]);
+  }
+  const ws1 = aoaWithFormats(dailyAoa, dailyColTypes);
+  ws1['!cols'] = [{wch:12},{wch:12},{wch:12},{wch:12},{wch:10},{wch:12},{wch:12},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws1, 'Динамика по дням');
+
+  // Sheet 2: Метрика raw
+  const mRows = agg.rawRows.filter(r => r.source !== 'Адривер');
+  if (mRows.length) {
+    const h = ['Дата', 'Источник', 'Ключ', 'Роботность', 'Bounce rate', 'Average time', 'Pages'];
+    const ct = [null, null, null, 'Роботность', 'Bounce rate', 'Average time', 'Pages'];
+    const aoa = [h];
+    mRows.forEach(r => aoa.push([formatDateRu(r.dateStr), r.source, r.key, r['Роботность'], r['Bounce rate'], r['Average time'], r['Pages']]));
+    const ws = aoaWithFormats(aoa, ct);
+    ws['!cols'] = [{wch:12},{wch:10},{wch:48},{wch:12},{wch:12},{wch:12},{wch:10}];
+    XLSX.utils.book_append_sheet(wb, ws, 'Яндекс Метрика');
+  }
+
+  // Sheet 3: Адривер raw
+  const aRows = agg.rawRows.filter(r => r.source === 'Адривер');
+  if (aRows.length) {
+    const h = ['Дата', 'Счётчик', 'Fraud', 'Visibility', 'Brand Safety'];
+    const ct = [null, null, 'Fraud', 'Visibility', 'Brand Safety'];
+    const aoa = [h];
+    aRows.forEach(r => aoa.push([formatDateRu(r.dateStr), r.key, r.Fraud, r.Visibility, r['Brand Safety']]));
+    const ws = aoaWithFormats(aoa, ct);
+    ws['!cols'] = [{wch:12},{wch:48},{wch:12},{wch:12},{wch:12}];
+    XLSX.utils.book_append_sheet(wb, ws, 'Адривер');
+  }
+
+  // Sheet 4: Сигнал + письмо
+  const subject = document.getElementById('emailSubject').value;
+  const body = document.getElementById('emailBody').value;
+  const sigAoa = [
+    ['Продукт', sig.product],
+    ['Площадка', sig.platform],
+    ['Тип размещения', sig.type],
+    ['Метрика', sig.metric],
+    ['Дата сигнала', sig.date ? formatDateRu(sig.date) : 'весь период'],
+    ['Значение', fmt(sig.value, sig.metric)],
+    ['Тип сигнала', sig.reason === 'bench' ? 'Нарушение бенчмарка' : sig.reason === 'spike' ? 'Резкое изменение' : 'Отклонение от 2025'],
+    [],
+    ['Тема письма:', subject],
+    [],
+    ['Текст письма:'],
+    ...body.split('\n').map(line => [line])
+  ];
+  const ws4 = XLSX.utils.aoa_to_sheet(sigAoa);
+  ws4['!cols'] = [{wch: 22}, {wch: 80}];
+  XLSX.utils.book_append_sheet(wb, ws4, 'Сигнал и письмо');
+
+  const fn = `Запрос_${sig.platform.replace(/[^\wа-яА-Я]/gi, '_')}_${sig.metric.replace(/[^\wа-яА-Я]/gi, '_')}_${(sig.date || 'период').replace(/-/g, '')}.xlsx`;
+  XLSX.writeFile(wb, fn);
+}
+
+// ========== SETTINGS ==========
+function openSettings() {
+  document.getElementById('cfgSpike').value = state.cfg.spikeThreshold;
+  document.getElementById('cfgYearly').value = state.cfg.yearlyThreshold;
+  document.getElementById('cfgNearMiss').value = state.cfg.nearMissMargin;
+  document.getElementById('settingsModal').classList.add('active');
+}
+
+function saveSettings() {
+  state.cfg.spikeThreshold = parseFloat(document.getElementById('cfgSpike').value) || DEFAULT_CFG.spikeThreshold;
+  state.cfg.yearlyThreshold = parseFloat(document.getElementById('cfgYearly').value) || DEFAULT_CFG.yearlyThreshold;
+  state.cfg.nearMissMargin = parseFloat(document.getElementById('cfgNearMiss').value) || DEFAULT_CFG.nearMissMargin;
+  saveCfg(state.cfg);
+  closeModal('settingsModal');
+  if (state.products.length) {
+    // Пересчитать сигналы для всех продуктов
+    for (const prod of state.products) {
+      const d = state.productData[prod.name];
+      d.signals = buildSignals(d.aggregated, d.dates);
+    }
+    render();
+  }
+}
+
+function resetSettings() {
+  document.getElementById('cfgSpike').value = DEFAULT_CFG.spikeThreshold;
+  document.getElementById('cfgYearly').value = DEFAULT_CFG.yearlyThreshold;
+  document.getElementById('cfgNearMiss').value = DEFAULT_CFG.nearMissMargin;
+}
+
+// Close modals on backdrop click
+document.getElementById('emailModal').addEventListener('click', e => { if (e.target.id === 'emailModal') closeModal('emailModal'); });
+document.getElementById('settingsModal').addEventListener('click', e => { if (e.target.id === 'settingsModal') closeModal('settingsModal'); });
+</script>
+</body>
+</html>
